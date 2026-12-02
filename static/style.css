@@ -493,3 +493,4 @@ dl.kv.mt { margin-top: 14px; }
   .hero h2 { font-size: 24px; }
   .user-chip .rl { display: none; }
 }
+.error-wrap .actions { justify-content: center; margin-top: 26px; }

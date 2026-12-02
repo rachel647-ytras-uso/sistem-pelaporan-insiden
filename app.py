@@ -166,6 +166,33 @@ def e500(e):
                           "Kesalahan sudah dicatat. Silakan coba beberapa saat lagi.")
 
 
+def _konteks_https():
+    """Sertifikat HTTPS lokal + jabat tangan TLS yang tidak memblokir server.
+
+    Browser (Chrome/Edge) sering membuka koneksi cadangan yang diam. Tanpa
+    do_handshake_on_connect=False, server bawaan Flask menunggu koneksi diam itu
+    sehingga semua pengunjung lain tertahan (ERR_TIMED_OUT).
+    """
+    import ssl
+    from werkzeug.serving import make_ssl_devcert
+
+    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sertifikat")
+    os.makedirs(folder, exist_ok=True)
+    dasar = os.path.join(folder, "dev")
+    if not (os.path.exists(dasar + ".crt") and os.path.exists(dasar + ".key")):
+        make_ssl_devcert(dasar, host="127.0.0.1")
+
+    class KonteksSSL(ssl.SSLContext):
+        def wrap_socket(self, *args, **kwargs):
+            kwargs["do_handshake_on_connect"] = False   # jabat tangan di thread masing-masing
+            return super().wrap_socket(*args, **kwargs)
+
+    ctx = KonteksSSL(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2        # tolak TLS versi lama
+    ctx.load_cert_chain(dasar + ".crt", dasar + ".key")
+    return ctx
+
+
 if __name__ == "__main__":
     # Sembunyikan versi Werkzeug/Python di header "Server" (mencegah information disclosure)
     from werkzeug.serving import WSGIRequestHandler
@@ -177,5 +204,6 @@ if __name__ == "__main__":
         host="127.0.0.1",
         port=int(os.getenv("PORT", "5000")),
         debug=os.getenv("FLASK_DEBUG", "0") == "1",
-        ssl_context="adhoc" if PAKAI_HTTPS else None,
+        threaded=True,
+        ssl_context=_konteks_https() if PAKAI_HTTPS else None,
     )
