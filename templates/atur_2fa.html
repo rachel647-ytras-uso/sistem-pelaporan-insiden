@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% set aktif = '2fa' %}
+{% block title %}Verifikasi 2FA{% endblock %}
+{% block crumb %}Akun saya / keamanan{% endblock %}
+
+{% block content %}
+{% if sudah_aktif %}
+<div class="panel">
+  <div class="eyebrow">Status</div>
+  <h3 class="panel-title">2FA sudah aktif</h3>
+  <p class="panel-sub">Setiap login membutuhkan password dan kode 6 digit dari aplikasi Authenticator di HP-mu.
+    Kalau HP hilang, minta super admin me-reset 2FA akunmu.</p>
+  <div class="meta"><span class="tag t-ok">terlindungi</span><span class="tag plain">TOTP · 30 detik</span></div>
+</div>
+{% else %}
+<div class="grid grid-2">
+  <div class="panel">
+    <div class="eyebrow">Langkah aktivasi</div>
+    <h3 class="panel-title">Aktifkan verifikasi dua langkah</h3>
+    <p class="panel-sub">Walaupun password bocor, akun tetap aman karena penyerang tidak memegang HP-mu.</p>
+    <ol class="steps mt">
+      <li><span>Buka aplikasi <b>Google Authenticator</b> di HP.</span></li>
+      <li><span>Ketuk tombol <b>+</b>, pilih <b>Pindai kode QR</b>, lalu arahkan kamera ke kode di samping.</span></li>
+      <li><span>Ketik 6 digit kode yang muncul di aplikasi ke kolom di bawah.</span></li>
+    </ol>
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      <label for="kode">Kode 6 digit</label>
+      {{ form.kode(id="kode", class="code-input", inputmode="numeric", autocomplete="one-time-code", maxlength=6, placeholder="______") }}
+      <button class="btn btn-block" type="submit"><svg class="ic ic-sm"><use href="#i-check"/></svg>Aktifkan 2FA</button>
+    </form>
+  </div>
+  <div class="panel">
+    <div class="eyebrow">Pindai dengan Authenticator</div>
+    <div class="qr-box mt">{{ qr_svg|safe }}</div>
+    <label>Tidak bisa memindai? Ketik kunci ini</label>
+    <div class="secret">{{ kunci }}</div>
+    <p class="hint">Jangan bagikan kode QR atau kunci ini kepada siapa pun, termasuk lewat screenshot.</p>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

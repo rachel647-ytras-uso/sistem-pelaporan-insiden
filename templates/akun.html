@@ -1,68 +1,75 @@
 {% extends "base.html" %}
+{% set aktif = 'akun' %}
 {% block title %}Kelola akun{% endblock %}
-{% block lebar %}wide{% endblock %}
+{% block crumb %}Pengawasan / akun{% endblock %}
 
 {% block content %}
-<div class="card">
-  <h1>Kelola akun</h1>
-  <p class="subtitle">{{ daftar|length }} akun terdaftar</p>
-
+<div class="panel">
+  <div class="panel-head"><div><h3 class="panel-title">Daftar akun</h3>
+    <p class="panel-sub">{{ daftar|length }} akun · perubahan role/status otomatis mengeluarkan sesi akun tersebut</p></div></div>
   <div class="tabel-wrap">
     <table>
-      <thead>
-        <tr><th>#</th><th>Username</th><th>Role</th><th>Status</th><th>Ubah</th></tr>
-      </thead>
+      <thead><tr><th>#</th><th>Akun</th><th>Role</th><th>Keamanan</th><th>Ubah email / role / status</th><th>2FA</th></tr></thead>
       <tbody>
         {% for u in daftar %}
         {% set f = form_ubah[u.id] %}
         <tr>
-          <td>{{ u.id }}</td>
-          <td>
-            {{ u.username }}
-            {% if u.id == session.user_id %}<span class="tag">kamu</span>{% endif %}
-          </td>
-          <td><span class="badge">{{ u.role }}</span></td>
-          <td>
-            {% if not u.is_active %}
-              <span class="tag tingkat-kritis">nonaktif</span>
-            {% elif u.locked_until and u.locked_until > sekarang %}
-              <span class="tag tingkat-tinggi">terkunci</span>
-            {% else %}
-              <span class="tag status-selesai">aktif</span>
-            {% endif %}
+          <td class="num">{{ u.id }}</td>
+          <td><b>{{ u.username }}</b>{% if u.id == session.user_id %} <span class="tag plain t-role">kamu</span>{% endif %}
+            <div class="mono">{{ u.email or 'email belum diisi' }}</div></td>
+          <td><span class="tag t-role plain">{{ u.role }}</span></td>
+          <td class="nowrap">
+            {% if not u.is_active %}<span class="tag t-kritis">nonaktif</span>
+            {% elif u.locked_until and u.locked_until > sekarang %}<span class="tag t-tinggi">terkunci</span>
+            {% else %}<span class="tag t-ok">aktif</span>{% endif %}
+            {% if u.totp_aktif %}<span class="tag t-ok plain">2FA</span>{% else %}<span class="tag t-warn plain">tanpa 2FA</span>{% endif %}
           </td>
           <td>
             {% if u.id != session.user_id %}
-            <form method="post" action="{{ url_for('ubah_akun', user_id=u.id) }}" class="form-baris">
+            <form method="post" action="{{ url_for('superadmin.ubah_akun', user_id=u.id) }}" class="row-form"
+                  data-konfirmasi="Simpan perubahan untuk akun {{ u.username }}?">
               {{ f.hidden_tag() }}
-              {{ f.role() }}
-              {{ f.is_active() }}
-              {{ f.submit(class="btn btn-kecil") }}
+              {{ f.email(placeholder="email@contoh.com", maxlength=120, **{'aria-label': 'Email'}) }}
+              {{ f.role(**{'aria-label': 'Role'}) }}
+              {{ f.is_active(**{'aria-label': 'Status'}) }}
+              <button class="btn btn-sm" type="submit">Simpan</button>
             </form>
-            {% else %}
-              —
-            {% endif %}
+            {% else %}<span class="mono">tidak bisa mengubah akun sendiri</span>{% endif %}
+          </td>
+          <td>
+            {% if u.id != session.user_id and u.totp_aktif %}
+            <form method="post" action="{{ url_for('superadmin.reset_2fa', user_id=u.id) }}" class="row-form"
+                  data-konfirmasi="Reset 2FA akun {{ u.username }}? Pemilik harus memindai QR ulang.">
+              {{ form_aksi[u.id].hidden_tag() }}
+              <button class="btn btn-sm btn-danger" type="submit">Reset 2FA</button>
+            </form>
+            {% else %}<span class="mono">—</span>{% endif %}
           </td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+</div>
 
-  <h3>Buat akun baru</h3>
+<div class="panel">
+  <div class="eyebrow">Akun baru</div>
+  <h3 class="panel-title">Buat akun</h3>
+  <p class="panel-sub">Password minimal 12 karakter dan mengandung huruf besar, huruf kecil, angka, serta simbol. Admin dan super admin wajib mengaktifkan 2FA saat login pertama.</p>
   {% if form_baru.errors %}
-    <div class="flash flash-danger">
-      Username 3–50 karakter (hanya huruf, angka, garis bawah). Password minimal 12 karakter.
-    </div>
+    <div class="flash flash-danger mt">Username 3–50 karakter (huruf, angka, garis bawah), email valid, password minimal 12 karakter.</div>
   {% endif %}
   <form method="post" novalidate>
     {{ form_baru.hidden_tag() }}
-    {{ form_baru.username.label }} {{ form_baru.username() }}
-    {{ form_baru.role.label }} {{ form_baru.role() }}
-    {{ form_baru.password.label }} {{ form_baru.password(autocomplete="new-password") }}
-    {{ form_baru.submit(class="btn") }}
+    <div class="form-grid">
+      <div>{{ form_baru.username.label }} {{ form_baru.username(maxlength=50, autocomplete="off") }}</div>
+      <div>{{ form_baru.email.label }} {{ form_baru.email(maxlength=120, autocomplete="off") }}</div>
+      <div>{{ form_baru.role.label }} {{ form_baru.role() }}</div>
+      <div>{{ form_baru.password.label }}
+        <div class="field-pw">{{ form_baru.password(id="pw-baru", autocomplete="new-password", maxlength=128) }}
+          <button class="pw-toggle" type="button" data-toggle-pw="pw-baru" aria-label="Tampilkan password"><svg class="ic ic-sm"><use href="#i-eye"/></svg></button></div></div>
+    </div>
+    <button class="btn" type="submit"><svg class="ic ic-sm"><use href="#i-plus"/></svg>Buat akun</button>
   </form>
-
-  <a class="btn btn-link btn-kedua" href="{{ url_for('dashboard') }}">Kembali</a>
 </div>
 {% endblock %}

@@ -1,358 +1,181 @@
+"""SENTINEL — Sistem Pelaporan Insiden Keamanan.
+
+File utama: konfigurasi keamanan, header keamanan, halaman error, dan
+pendaftaran semua halaman (blueprint).
+"""
 import os
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from dotenv import load_dotenv
-from flask import Flask, render_template, redirect, url_for, flash, request, session, abort
-from werkzeug.security import check_password_hash, generate_password_hash
-
-from db import get_db, catat_log
-from form import LoginForm, LaporanForm, TanganiForm, AkunBaruForm, UbahAkunForm
-from auth import login_required, role_required
+from flask import Flask, redirect, url_for, session, render_template, request
+from flask_wtf.csrf import CSRFProtect, CSRFError
 
 load_dotenv()
 
+from db import get_db, TZ_LABEL                       # noqa: E402
+from keamanan import ringkas_perangkat, NAMA_SISTEM   # noqa: E402
+
+SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY or len(SECRET_KEY) < 32:
+    raise RuntimeError("SECRET_KEY di .env kosong atau terlalu pendek (minimal 32 karakter).")
+
+PAKAI_HTTPS = os.getenv("USE_HTTPS", "1") == "1"
+
 app = Flask(__name__)
-app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
-app.config["SESSION_COOKIE_HTTPONLY"] = True
-app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(minutes=30)
+app.config.update(
+    SECRET_KEY=SECRET_KEY,
+    SESSION_COOKIE_NAME="sentinel_sesi",
+    SESSION_COOKIE_HTTPONLY=True,           # cookie tidak bisa dibaca JavaScript (anti XSS)
+    SESSION_COOKIE_SAMESITE="Lax",          # cookie tidak ikut terkirim dari website lain
+    SESSION_COOKIE_SECURE=PAKAI_HTTPS,      # cookie hanya lewat HTTPS
+    PERMANENT_SESSION_LIFETIME=timedelta(minutes=30),   # keluar otomatis kalau 30 menit diam
+    WTF_CSRF_TIME_LIMIT=60 * 60,
+    MAX_CONTENT_LENGTH=1 * 1024 * 1024,     # tolak kiriman lebih dari 1 MB
+    JSON_SORT_KEYS=False,
+)
 
-MAKS_GAGAL = 5
-LAMA_KUNCI = timedelta(minutes=15)
+csrf = CSRFProtect(app)                     # token CSRF wajib di SEMUA formulir POST
+
+from rute_auth import bp as auth_bp               # noqa: E402
+from rute_laporan import bp as laporan_bp         # noqa: E402
+from rute_superadmin import bp as superadmin_bp   # noqa: E402
+
+app.register_blueprint(auth_bp)
+app.register_blueprint(laporan_bp)
+app.register_blueprint(superadmin_bp)
 
 
-# =====================================================
-# 1. HALAMAN UMUM: beranda, login, logout, dashboard
-# =====================================================
+# ---------------------------------------------------------------------
+# Header keamanan di setiap respons
+# ---------------------------------------------------------------------
+CSP = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self'; "
+    "img-src 'self' data:; "
+    "font-src 'self'; "
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'none'; "
+    "form-action 'self'; "
+    "frame-ancestors 'none'"
+)
 
+
+@app.after_request
+def header_keamanan(resp):
+    resp.headers["Content-Security-Policy"] = CSP                  # batasi sumber script (anti XSS)
+    resp.headers["X-Frame-Options"] = "DENY"                       # anti clickjacking
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Referrer-Policy"] = "same-origin"     # Referer hanya untuk situs sendiri (dibutuhkan cek CSRF di HTTPS)
+    resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
+    resp.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    resp.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    if request.is_secure:
+        resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    if not request.path.startswith("/static/"):
+        # Halaman tidak disimpan di cache: setelah logout, tombol Back tidak menampilkan data
+        resp.headers["Cache-Control"] = "no-store, max-age=0"
+        resp.headers["Pragma"] = "no-cache"
+    return resp
+
+
+# ---------------------------------------------------------------------
+# Data & filter untuk template
+# ---------------------------------------------------------------------
+@app.context_processor
+def data_umum():
+    belum_dibaca = 0
+    if session.get("role") == "superadmin":
+        conn = get_db()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT COUNT(*) AS n FROM peringatan WHERE dibaca = FALSE")
+                belum_dibaca = cur.fetchone()["n"]
+        finally:
+            conn.close()
+    return {"NAMA_SISTEM": NAMA_SISTEM, "TZ_LABEL": TZ_LABEL,
+            "peringatan_baru": belum_dibaca}
+
+
+@app.template_filter("waktu")
+def f_waktu(dt):
+    return dt.strftime("%d/%m/%Y %H:%M") if dt else "—"
+
+
+@app.template_filter("waktu_ms")
+def f_waktu_ms(dt):
+    return (dt.strftime("%d/%m/%Y %H:%M:%S.%f")[:-3] + f" {TZ_LABEL}") if dt else "—"
+
+
+@app.template_filter("perangkat")
+def f_perangkat(ua):
+    return ringkas_perangkat(ua)
+
+
+# ---------------------------------------------------------------------
+# Halaman umum & halaman error (tanpa membocorkan detail teknis)
+# ---------------------------------------------------------------------
 @app.route("/")
 def beranda():
     if "user_id" in session:
-        return redirect(url_for("dashboard"))
-    return redirect(url_for("login"))
+        return redirect(url_for("laporan.dashboard"))
+    return redirect(url_for("auth.login"))
 
 
-@app.route("/login", methods=["GET", "POST"])
-def login():
-    form = LoginForm()
-    if form.validate_on_submit():
-        username = form.username.data.strip()
-        password = form.password.data
-
-        conn = get_db()
-        try:
-            with conn.cursor() as cur:
-                # 1. Cari akun (pakai %s = anti SQL Injection)
-                cur.execute("SELECT * FROM users WHERE username = %s", (username,))
-                user = cur.fetchone()
-
-                # 2. Username tidak terdaftar
-                if user is None:
-                    catat_log("login_gagal", "username tidak terdaftar", username=username)
-                    flash("Username atau password salah.", "danger")
-                    return redirect(url_for("login"))
-
-                # 3. Akun sedang dikunci
-                if user["locked_until"] and user["locked_until"] > datetime.now():
-                    sisa = int((user["locked_until"] - datetime.now()).total_seconds() // 60) + 1
-                    catat_log("login_ditolak", "akun terkunci", user["id"], username)
-                    flash(f"Akun dikunci sementara. Coba lagi dalam {sisa} menit.", "danger")
-                    return redirect(url_for("login"))
-
-                # 4. Password salah
-                if not check_password_hash(user["password_hash"], password):
-                    gagal = user["failed_attempts"] + 1
-                    if gagal >= MAKS_GAGAL:
-                        cur.execute(
-                            "UPDATE users SET failed_attempts = 0, locked_until = %s WHERE id = %s",
-                            (datetime.now() + LAMA_KUNCI, user["id"]),
-                        )
-                        conn.commit()
-                        catat_log("akun_dikunci", f"{MAKS_GAGAL}x password salah", user["id"], username)
-                    else:
-                        cur.execute(
-                            "UPDATE users SET failed_attempts = %s WHERE id = %s",
-                            (gagal, user["id"]),
-                        )
-                        conn.commit()
-                        catat_log("login_gagal", f"password salah ({gagal}/{MAKS_GAGAL})", user["id"], username)
-                    flash("Username atau password salah.", "danger")
-                    return redirect(url_for("login"))
-
-                # 5. Akun dinonaktifkan
-                if not user["is_active"]:
-                    catat_log("login_ditolak", "akun nonaktif", user["id"], username)
-                    flash("Akun ini dinonaktifkan. Hubungi super admin.", "danger")
-                    return redirect(url_for("login"))
-
-                # 6. Semua lolos: reset hitungan gagal
-                cur.execute(
-                    "UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = %s",
-                    (user["id"],),
-                )
-                conn.commit()
-        finally:
-            conn.close()
-
-        # 7. Beri kartu akses (session)
-        session.clear()
-        session.permanent = True
-        session["user_id"] = user["id"]
-        session["username"] = user["username"]
-        session["role"] = user["role"]
-        catat_log("login_berhasil", None, user["id"], username)
-        return redirect(url_for("dashboard"))
-
-    return render_template("login.html", form=form)
+def _halaman_error(kode, judul, pesan):
+    return render_template("error.html", kode=kode, judul=judul, pesan=pesan), kode
 
 
-@app.route("/logout")
-def logout():
-    if "user_id" in session:
-        catat_log("logout", None, session["user_id"], session["username"])
-    session.clear()
-    flash("Kamu sudah keluar.", "info")
-    return redirect(url_for("login"))
+@app.errorhandler(CSRFError)
+def e_csrf(e):
+    return _halaman_error(400, "Formulir kedaluwarsa",
+                          "Token keamanan formulir tidak valid atau sudah kedaluwarsa. "
+                          "Muat ulang halaman lalu coba lagi.")
 
 
-@app.route("/dashboard")
-@login_required
-def dashboard():
-    return render_template("dashboard.html")
+@app.errorhandler(400)
+def e400(e):
+    return _halaman_error(400, "Permintaan tidak valid", "Permintaan yang dikirim tidak dapat diproses.")
 
-
-# =====================================================
-# 2. RUANGAN USER: buat laporan, laporan saya
-# =====================================================
-
-@app.route("/laporan/baru", methods=["GET", "POST"])
-@role_required("user")
-def laporan_baru():
-    form = LaporanForm()
-    if form.validate_on_submit():
-        conn = get_db()
-        try:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "INSERT INTO laporan (user_id, judul, deskripsi, kategori, tingkat) "
-                    "VALUES (%s, %s, %s, %s, %s)",
-                    (session["user_id"], form.judul.data.strip(), form.deskripsi.data.strip(),
-                     form.kategori.data, form.tingkat.data),
-                )
-                laporan_id = cur.lastrowid
-            conn.commit()
-        finally:
-            conn.close()
-        catat_log("buat_laporan", f"laporan #{laporan_id}", session["user_id"], session["username"])
-        flash("Laporan berhasil dikirim.", "info")
-        return redirect(url_for("laporan_saya"))
-    return render_template("laporan_form.html", form=form)
-
-
-@app.route("/laporan/saya")
-@role_required("user")
-def laporan_saya():
-    conn = get_db()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT id, judul, kategori, tingkat, status, created_at FROM laporan "
-                "WHERE user_id = %s ORDER BY created_at DESC",
-                (session["user_id"],),
-            )
-            daftar = cur.fetchall()
-    finally:
-        conn.close()
-    return render_template("laporan_list.html", judul="Laporan saya", daftar=daftar, tampil_pelapor=False)
-
-
-# =====================================================
-# 3. RUANGAN ADMIN: semua laporan, detail & tangani
-# =====================================================
-
-@app.route("/admin/laporan")
-@role_required("admin", "superadmin")
-def semua_laporan():
-    conn = get_db()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT l.id, l.judul, l.kategori, l.tingkat, l.status, l.created_at, "
-                "u.username AS pelapor FROM laporan l JOIN users u ON l.user_id = u.id "
-                "ORDER BY FIELD(l.tingkat, 'kritis', 'tinggi', 'sedang', 'rendah'), l.created_at DESC"
-            )
-            daftar = cur.fetchall()
-    finally:
-        conn.close()
-    return render_template("laporan_list.html", judul="Semua laporan", daftar=daftar, tampil_pelapor=True)
-
-
-@app.route("/laporan/<int:laporan_id>", methods=["GET", "POST"])
-@login_required
-def laporan_detail(laporan_id):
-    conn = get_db()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT l.*, p.username AS pelapor, a.username AS penangan "
-                "FROM laporan l JOIN users p ON l.user_id = p.id "
-                "LEFT JOIN users a ON l.ditangani_oleh = a.id WHERE l.id = %s",
-                (laporan_id,),
-            )
-            laporan = cur.fetchone()
-
-            if laporan is None:
-                abort(404)
-
-            # Anti IDOR: user hanya boleh membuka laporannya sendiri
-            if session["role"] == "user" and laporan["user_id"] != session["user_id"]:
-                catat_log("akses_ditolak", f"mencoba membuka laporan #{laporan_id} milik orang lain",
-                          session["user_id"], session["username"])
-                abort(403)
-
-            form = None
-            if session["role"] in ("admin", "superadmin"):
-                form = TanganiForm(data={
-                    "status": laporan["status"],
-                    "catatan_admin": laporan["catatan_admin"] or "",
-                })
-                if form.validate_on_submit():
-                    cur.execute(
-                        "UPDATE laporan SET status = %s, catatan_admin = %s, ditangani_oleh = %s "
-                        "WHERE id = %s",
-                        (form.status.data, form.catatan_admin.data.strip() or None,
-                         session["user_id"], laporan_id),
-                    )
-                    conn.commit()
-                    catat_log("ubah_laporan",
-                              f"laporan #{laporan_id}: {laporan['status']} -> {form.status.data}",
-                              session["user_id"], session["username"])
-                    flash("Laporan berhasil diperbarui.", "info")
-                    return redirect(url_for("laporan_detail", laporan_id=laporan_id))
-    finally:
-        conn.close()
-    return render_template("laporan_detail.html", laporan=laporan, form=form)
-
-
-# =====================================================
-# 4. RUANGAN SUPER ADMIN: kelola akun, log aktivitas
-# =====================================================
-
-@app.route("/superadmin/akun", methods=["GET", "POST"])
-@role_required("superadmin")
-def kelola_akun():
-    form_baru = AkunBaruForm()
-    if form_baru.validate_on_submit():
-        username = form_baru.username.data.strip()
-        conn = get_db()
-        try:
-            with conn.cursor() as cur:
-                cur.execute("SELECT id FROM users WHERE username = %s", (username,))
-                if cur.fetchone():
-                    flash("Username sudah dipakai.", "danger")
-                else:
-                    cur.execute(
-                        "INSERT INTO users (username, password_hash, role) VALUES (%s, %s, %s)",
-                        (username, generate_password_hash(form_baru.password.data), form_baru.role.data),
-                    )
-                    conn.commit()
-                    catat_log("buat_akun", f"{username} sebagai {form_baru.role.data}",
-                              session["user_id"], session["username"])
-                    flash(f"Akun {username} berhasil dibuat.", "info")
-        finally:
-            conn.close()
-        return redirect(url_for("kelola_akun"))
-
-    conn = get_db()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT id, username, role, is_active, locked_until, created_at FROM users ORDER BY id"
-            )
-            daftar = cur.fetchall()
-    finally:
-        conn.close()
-
-    form_ubah = {
-        u["id"]: UbahAkunForm(
-            prefix=f"u{u['id']}",
-            data={"role": u["role"], "is_active": "1" if u["is_active"] else "0"},
-        )
-        for u in daftar
-    }
-    return render_template("akun.html", form_baru=form_baru, daftar=daftar,
-                           form_ubah=form_ubah, sekarang=datetime.now())
-
-
-@app.route("/superadmin/akun/<int:user_id>", methods=["POST"])
-@role_required("superadmin")
-def ubah_akun(user_id):
-    form = UbahAkunForm(prefix=f"u{user_id}")
-    if not form.validate_on_submit():
-        flash("Permintaan tidak valid.", "danger")
-        return redirect(url_for("kelola_akun"))
-
-    if user_id == session["user_id"]:
-        flash("Kamu tidak bisa mengubah akunmu sendiri.", "danger")
-        return redirect(url_for("kelola_akun"))
-
-    aktif = form.is_active.data == "1"
-    conn = get_db()
-    try:
-        with conn.cursor() as cur:
-            cur.execute("SELECT username, role, is_active FROM users WHERE id = %s", (user_id,))
-            target = cur.fetchone()
-            if target is None:
-                abort(404)
-            cur.execute(
-                "UPDATE users SET role = %s, is_active = %s, failed_attempts = 0, locked_until = NULL "
-                "WHERE id = %s",
-                (form.role.data, aktif, user_id),
-            )
-            conn.commit()
-    finally:
-        conn.close()
-
-    catat_log(
-        "ubah_akun",
-        f"{target['username']}: role {target['role']} -> {form.role.data}, "
-        f"{'aktif' if aktif else 'nonaktif'}",
-        session["user_id"], session["username"],
-    )
-    flash(f"Akun {target['username']} diperbarui.", "info")
-    return redirect(url_for("kelola_akun"))
-
-
-@app.route("/superadmin/log")
-@role_required("superadmin")
-def lihat_log():
-    aksi = request.args.get("aksi", "")
-    conn = get_db()
-    try:
-        with conn.cursor() as cur:
-            if aksi:
-                cur.execute(
-                    "SELECT * FROM log_aktivitas WHERE aksi = %s ORDER BY id DESC LIMIT 200",
-                    (aksi,),
-                )
-            else:
-                cur.execute("SELECT * FROM log_aktivitas ORDER BY id DESC LIMIT 200")
-            logs = cur.fetchall()
-            cur.execute("SELECT DISTINCT aksi FROM log_aktivitas ORDER BY aksi")
-            daftar_aksi = [r["aksi"] for r in cur.fetchall()]
-    finally:
-        conn.close()
-    return render_template("log.html", logs=logs, daftar_aksi=daftar_aksi, aksi=aksi)
-
-
-# =====================================================
-# 5. HALAMAN ERROR
-# =====================================================
 
 @app.errorhandler(403)
-def dilarang(e):
-    return render_template("403.html"), 403
+def e403(e):
+    return _halaman_error(403, "Akses ditolak",
+                          "Kamu tidak punya izin membuka halaman ini. Percobaan ini dicatat.")
+
+
+@app.errorhandler(404)
+def e404(e):
+    return _halaman_error(404, "Halaman tidak ditemukan", "Alamat yang kamu buka tidak ada.")
+
+
+@app.errorhandler(405)
+def e405(e):
+    return _halaman_error(405, "Metode tidak diizinkan", "Cara akses ke halaman ini tidak diizinkan.")
+
+
+@app.errorhandler(413)
+def e413(e):
+    return _halaman_error(413, "Kiriman terlalu besar", "Data yang dikirim melebihi batas 1 MB.")
+
+
+@app.errorhandler(500)
+def e500(e):
+    return _halaman_error(500, "Terjadi kesalahan sistem",
+                          "Kesalahan sudah dicatat. Silakan coba beberapa saat lagi.")
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    # Sembunyikan versi Werkzeug/Python di header "Server" (mencegah information disclosure)
+    from werkzeug.serving import WSGIRequestHandler
+    WSGIRequestHandler.server_version = NAMA_SISTEM
+    WSGIRequestHandler.sys_version = ""
+
+    # debug=False: halaman error tidak menampilkan kode program (mencegah kebocoran informasi)
+    app.run(
+        host="127.0.0.1",
+        port=int(os.getenv("PORT", "5000")),
+        debug=os.getenv("FLASK_DEBUG", "0") == "1",
+        ssl_context="adhoc" if PAKAI_HTTPS else None,
+    )

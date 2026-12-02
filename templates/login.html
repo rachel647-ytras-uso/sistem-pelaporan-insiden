@@ -1,21 +1,60 @@
 {% extends "base.html" %}
+{% set tanpa_shell = true %}
 {% block title %}Masuk{% endblock %}
 
-{% block content %}
-<div class="card">
-  <h1>Masuk</h1>
-  <p class="subtitle">Sistem Pelaporan Insiden Keamanan</p>
+{% block bare %}
+<div class="auth">
+  <section class="auth-hero">
+    <div class="big" aria-hidden="true">{{ NAMA_SISTEM }}</div>
+    {{ emblem.besar() }}
 
-  <form method="post" novalidate>
-    {{ form.hidden_tag() }}
+    <a class="brand" href="{{ url_for('auth.login') }}">
+      {{ emblem.kecil() }}
+      <span><span class="brand-name">{{ NAMA_SISTEM }}</span><br><span class="brand-sub">Incident Center</span></span>
+    </a>
 
-    <label for="username">Username</label>
-    {{ form.username(id="username", autocomplete="username") }}
+    <div class="center">
+      <div class="eyebrow">Pusat pelaporan insiden keamanan</div>
+      <h1>Deteksi. Laporkan.<br><span class="glow">Tangani lebih cepat.</span></h1>
+      <p class="lead">Satu pintu untuk melaporkan phishing, malware, akses ilegal, dan kebocoran data,
+        lalu memantau penanganannya sampai tuntas.</p>
+    </div>
 
-    <label for="password">Password</label>
-    {{ form.password(id="password", autocomplete="current-password") }}
+    <div class="feature-row">
+      <div class="feature"><svg class="ic"><use href="#i-phone"/></svg><b>Verifikasi 2FA</b><span>Kode dari aplikasi Authenticator</span></div>
+      <div class="feature"><svg class="ic"><use href="#i-db"/></svg><b>Data terenkripsi</b><span>Isi laporan aman di database</span></div>
+      <div class="feature"><svg class="ic"><use href="#i-activity"/></svg><b>Audit log</b><span>Setiap aktivitas tercatat</span></div>
+    </div>
+    <div class="rail" aria-hidden="true">SECURE · AUDIT · RESPOND</div>
+  </section>
 
-    {{ form.submit(class="btn") }}
-  </form>
+  <section class="auth-side">
+    <div class="auth-card panel">
+      <div class="eyebrow">Akses terbatas</div>
+      <h2>Masuk ke sistem</h2>
+      <p class="panel-sub">Gunakan akun yang diberikan oleh super admin.</p>
+
+      {{ flash_html }}
+
+      <form method="post" novalidate autocomplete="on">
+        {{ form.hidden_tag() }}
+        <label for="username">Username</label>
+        {{ form.username(id="username", autocomplete="username", autofocus=true, maxlength=50) }}
+        <label for="password">Password</label>
+        <div class="field-pw">
+          {{ form.password(id="password", autocomplete="current-password", maxlength=128) }}
+          <button class="pw-toggle" type="button" data-toggle-pw="password" aria-label="Tampilkan password">
+            <svg class="ic ic-sm"><use href="#i-eye"/></svg>
+          </button>
+        </div>
+        <button class="btn btn-block" type="submit">
+          <svg class="ic ic-sm"><use href="#i-lock"/></svg>Masuk
+        </button>
+      </form>
+
+      <div class="auth-foot"><svg class="ic ic-sm"><use href="#i-shield"/></svg>
+        Akun dikunci 15 menit setelah 5 kali gagal. Semua percobaan dicatat.</div>
+    </div>
+  </section>
 </div>
 {% endblock %}

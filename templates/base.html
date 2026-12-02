@@ -1,20 +1,108 @@
-<!DOCTYPE html>
-<html lang="en">
+{% import "_emblem.html" as emblem %}
+<!doctype html>
+<html lang="id">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Sistem Pelaporan Insiden{% endblock %}</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="same-origin">
+  <title>{% block title %}Dashboard{% endblock %} · {{ NAMA_SISTEM }}</title>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </head>
 <body>
-    <main class="container {% block lebar %}{% endblock %}">
-        {% with messages = get_flashed_messages(with_categories=true) %}
-          {% for kategori, pesan in messages %}
-            <div class="flash flash-{{ kategori }}">{{ pesan }}</div>
-          {% endfor %}
-        {% endwith %}
+{% include "_ikon.html" %}
+<div class="bg-fx" aria-hidden="true"></div>
 
-        {% block content %}{% endblock %}
+{% set flash_html %}
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="flashes" role="status">
+      {% for kategori, pesan in messages %}
+        <div class="flash flash-{{ kategori }}">
+          <svg class="ic ic-sm"><use href="#{{ 'i-alert' if kategori == 'danger' else 'i-shield' }}"/></svg>
+          <span>{{ pesan }}</span>
+        </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  {% endwith %}
+{% endset %}
+
+{% if session.user_id and not tanpa_shell %}
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="{{ url_for('laporan.dashboard') }}">
+      {{ emblem.kecil() }}
+      <span><span class="brand-name">{{ NAMA_SISTEM }}</span><br><span class="brand-sub">Incident Center</span></span>
+    </a>
+
+    <nav class="nav" aria-label="Menu utama">
+      <div class="nav-label">Utama</div>
+      <a href="{{ url_for('laporan.dashboard') }}" class="{{ 'aktif' if aktif == 'dashboard' }}">
+        <svg class="ic"><use href="#i-home"/></svg>Dashboard</a>
+
+      {% if session.role == 'user' %}
+      <a href="{{ url_for('laporan.laporan_baru') }}" class="{{ 'aktif' if aktif == 'baru' }}">
+        <svg class="ic"><use href="#i-plus"/></svg>Buat laporan</a>
+      <a href="{{ url_for('laporan.laporan_saya') }}" class="{{ 'aktif' if aktif == 'saya' }}">
+        <svg class="ic"><use href="#i-list"/></svg>Laporan saya</a>
+      {% endif %}
+
+      {% if session.role in ['admin', 'superadmin'] %}
+      <a href="{{ url_for('laporan.semua_laporan') }}" class="{{ 'aktif' if aktif == 'semua' }}">
+        <svg class="ic"><use href="#i-radar"/></svg>Semua laporan</a>
+      {% endif %}
+
+      {% if session.role == 'superadmin' %}
+      <div class="nav-label">Pengawasan</div>
+      <a href="{{ url_for('superadmin.peringatan') }}" class="{{ 'aktif' if aktif == 'peringatan' }}">
+        <svg class="ic"><use href="#i-bell"/></svg>Peringatan
+        {% if peringatan_baru %}<span class="badge-count">{{ peringatan_baru }}</span>{% endif %}</a>
+      <a href="{{ url_for('superadmin.lihat_log') }}" class="{{ 'aktif' if aktif == 'log' }}">
+        <svg class="ic"><use href="#i-activity"/></svg>Log aktivitas</a>
+      <a href="{{ url_for('superadmin.kelola_akun') }}" class="{{ 'aktif' if aktif == 'akun' }}">
+        <svg class="ic"><use href="#i-users"/></svg>Kelola akun</a>
+      {% endif %}
+
+      <div class="nav-label">Akun saya</div>
+      <a href="{{ url_for('auth.atur_2fa') }}" class="{{ 'aktif' if aktif == '2fa' }}">
+        <svg class="ic"><use href="#i-phone"/></svg>Verifikasi 2FA</a>
+      <a href="{{ url_for('auth.ganti_password') }}" class="{{ 'aktif' if aktif == 'password' }}">
+        <svg class="ic"><use href="#i-key"/></svg>Ganti password</a>
+    </nav>
+
+    <div class="sidebar-foot"><span class="status-dot"></span>SISTEM TERLINDUNGI</div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div>
+        <div class="crumb">{% block crumb %}{{ NAMA_SISTEM }}{% endblock %}</div>
+        <h1 class="page-title">{{ self.title() }}</h1>
+      </div>
+      <div class="spacer"></div>
+      <div class="clock" data-jam data-tz="{{ TZ_LABEL }}">--:--:-- {{ TZ_LABEL }}</div>
+      <div class="user-chip">
+        <div class="avatar">{{ session.username[:1]|upper }}</div>
+        <div><div class="nm">{{ session.username }}</div><div class="rl">{{ session.role }}</div></div>
+      </div>
+      <form class="inline-form" method="post" action="{{ url_for('auth.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="icon-btn" type="submit" title="Keluar" aria-label="Keluar">
+          <svg class="ic"><use href="#i-logout"/></svg>
+        </button>
+      </form>
+    </header>
+
+    <main class="content">
+      {{ flash_html }}
+      {% block content %}{% endblock %}
     </main>
+  </div>
+</div>
+{% else %}
+  {% block bare %}{% endblock %}
+{% endif %}
 </body>
 </html>

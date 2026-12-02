@@ -1,0 +1,37 @@
+{% macro kecil() %}
+<svg class="emblem" viewBox="0 0 64 64" aria-hidden="true">
+  <defs>
+    <linearGradient id="eg-k" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff2e63"/><stop offset="1" stop-color="#a855f7"/>
+    </linearGradient>
+  </defs>
+  <path d="M32 5 L54 13 V31 C54 45 44 54 32 59 C20 54 10 45 10 31 V13 Z" fill="rgba(255,46,99,0.10)" stroke="url(#eg-k)" stroke-width="2.5"/>
+  <path d="M20 31 H27 L30 25 L34 37 L37 31 H44" fill="none" stroke="#ff2e63" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+{% endmacro %}
+
+{% macro besar() %}
+<svg class="emblem emblem-big" viewBox="0 0 200 200" aria-hidden="true">
+  <defs>
+    <linearGradient id="eg-b" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff2e63"/><stop offset="1" stop-color="#a855f7"/>
+    </linearGradient>
+    <radialGradient id="eg-core">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="#ff2e63"/><stop offset="1" stop-color="#ff2e63" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="eg-clip"><path d="M100 42 L146 58 V98 C146 128 126 147 100 156 C74 147 54 128 54 98 V58 Z"/></clipPath>
+  </defs>
+  <g class="ring ring-a"><circle cx="100" cy="100" r="94" fill="none" stroke="#a855f7" stroke-opacity=".55" stroke-width="1" stroke-dasharray="2 6"/></g>
+  <g class="ring ring-b"><circle cx="100" cy="100" r="82" fill="none" stroke="url(#eg-b)" stroke-width="2" stroke-dasharray="70 22 18 22"/></g>
+  <circle cx="100" cy="100" r="70" fill="none" stroke="#ffffff" stroke-opacity=".06"/>
+  <path d="M100 42 L146 58 V98 C146 128 126 147 100 156 C74 147 54 128 54 98 V58 Z" fill="rgba(13,11,22,0.85)" stroke="url(#eg-b)" stroke-width="2.5"/>
+  <g clip-path="url(#eg-clip)">
+    <path d="M62 80 H82 L88 72 H112 L118 80 H138" fill="none" stroke="#ff2e63" stroke-opacity=".35"/>
+    <path d="M62 122 H84 L90 130 H110 L116 122 H138" fill="none" stroke="#a855f7" stroke-opacity=".35"/>
+    <line class="scan-line" x1="54" y1="100" x2="146" y2="100" stroke-width="1.5" stroke-opacity=".8"/>
+  </g>
+  <circle class="core" cx="100" cy="100" r="22" fill="url(#eg-core)"/>
+  <circle cx="100" cy="100" r="9" fill="none" stroke="#fff" stroke-width="2"/>
+  <path d="M70 100 H84 M116 100 H130" stroke="#ff2e63" stroke-width="2.5" stroke-linecap="round"/>
+</svg>
+{% endmacro %}

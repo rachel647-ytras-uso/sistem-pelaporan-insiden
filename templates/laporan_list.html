@@ -1,45 +1,43 @@
 {% extends "base.html" %}
+{% set aktif = 'semua' if tampil_pelapor else 'saya' %}
 {% block title %}{{ judul }}{% endblock %}
-{% block lebar %}wide{% endblock %}
+{% block crumb %}Laporan{% endblock %}
 
 {% block content %}
-<div class="card">
-  <h1>{{ judul }}</h1>
-  <p class="subtitle">{{ daftar|length }} laporan</p>
+<div class="panel">
+  <div class="panel-head">
+    <div><h3 class="panel-title">{{ judul }}</h3>
+      <p class="panel-sub">{{ daftar|length }} laporan{% if tampil_pelapor %} · yang belum selesai dan paling berbahaya di atas{% endif %}</p></div>
+    <div class="spacer"></div>
+    {% if not tampil_pelapor %}
+    <a class="btn btn-sm" href="{{ url_for('laporan.laporan_baru') }}"><svg class="ic ic-sm"><use href="#i-plus"/></svg>Laporan baru</a>
+    {% endif %}
+  </div>
 
   {% if daftar %}
   <div class="tabel-wrap">
     <table>
-      <thead>
-        <tr>
-          <th>#</th>
-          <th>Judul</th>
-          {% if tampil_pelapor %}<th>Pelapor</th>{% endif %}
-          <th>Kategori</th>
-          <th>Tingkat</th>
-          <th>Status</th>
-          <th>Tanggal</th>
-        </tr>
-      </thead>
+      <thead><tr>
+        <th>#</th><th>Judul</th>{% if tampil_pelapor %}<th>Pelapor</th>{% endif %}
+        <th>Kategori</th><th>Tingkat</th><th>Status</th><th>Dibuat</th>
+      </tr></thead>
       <tbody>
         {% for l in daftar %}
         <tr>
-          <td>{{ l.id }}</td>
-          <td><a href="{{ url_for('laporan_detail', laporan_id=l.id) }}">{{ l.judul }}</a></td>
+          <td class="num">{{ l.id }}</td>
+          <td><a href="{{ url_for('laporan.laporan_detail', laporan_id=l.id) }}">{{ l.judul }}</a></td>
           {% if tampil_pelapor %}<td>{{ l.pelapor }}</td>{% endif %}
-          <td>{{ l.kategori|replace('_', ' ') }}</td>
-          <td><span class="tag tingkat-{{ l.tingkat }}">{{ l.tingkat }}</span></td>
-          <td><span class="tag status-{{ l.status }}">{{ l.status }}</span></td>
-          <td>{{ l.created_at.strftime('%d/%m/%Y %H:%M') }}</td>
+          <td class="nowrap">{{ l.kategori|replace('_', ' ')|capitalize }}</td>
+          <td><span class="tag t-{{ l.tingkat }}">{{ l.tingkat }}</span></td>
+          <td><span class="tag t-{{ l.status }}">{{ l.status }}</span></td>
+          <td class="nowrap mono">{{ l.created_at|waktu }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
   {% else %}
-    <p class="subtitle">Belum ada laporan.</p>
+    <div class="empty">Belum ada laporan.</div>
   {% endif %}
-
-  <a class="btn btn-link btn-kedua" href="{{ url_for('dashboard') }}">Kembali</a>
 </div>
 {% endblock %}

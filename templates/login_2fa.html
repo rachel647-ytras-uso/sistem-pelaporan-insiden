@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% set tanpa_shell = true %}
+{% block title %}Verifikasi 2FA{% endblock %}
+
+{% block bare %}
+<div class="auth">
+  <section class="auth-hero">
+    <div class="big" aria-hidden="true">{{ NAMA_SISTEM }}</div>
+    {{ emblem.besar() }}
+    <a class="brand" href="{{ url_for('auth.login') }}">
+      {{ emblem.kecil() }}
+      <span><span class="brand-name">{{ NAMA_SISTEM }}</span><br><span class="brand-sub">Incident Center</span></span>
+    </a>
+    <div class="center">
+      <div class="eyebrow">Langkah 2 dari 2</div>
+      <h1>Satu langkah<br><span class="glow">lagi.</span></h1>
+      <p class="lead">Password kamu benar. Sekarang buktikan bahwa ini benar-benar kamu dengan kode
+        dari aplikasi Authenticator di HP.</p>
+    </div>
+  </section>
+
+  <section class="auth-side">
+    <div class="auth-card panel">
+      <div class="eyebrow">Verifikasi dua langkah</div>
+      <h2>Masukkan kode</h2>
+      <p class="panel-sub">Buka Google Authenticator, lalu ketik 6 digit kode untuk {{ NAMA_SISTEM }}.</p>
+      {{ flash_html }}
+      <form method="post" novalidate>
+        {{ form.hidden_tag() }}
+        <label for="kode">Kode 6 digit</label>
+        {{ form.kode(id="kode", class="code-input", inputmode="numeric", autocomplete="one-time-code",
+                     maxlength=6, autofocus=true, placeholder="______") }}
+        <button class="btn btn-block" type="submit"><svg class="ic ic-sm"><use href="#i-check"/></svg>Verifikasi</button>
+      </form>
+      <div class="auth-foot"><svg class="ic ic-sm"><use href="#i-clock"/></svg>
+        Kode berganti setiap 30 detik. Halaman ini berlaku 5 menit.</div>
+    </div>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% set aktif = 'peringatan' %}
+{% block title %}Peringatan keamanan{% endblock %}
+{% block crumb %}Pengawasan / alert{% endblock %}
+
+{% set label_email = {'terkirim': 'email terkirim', 'gagal': 'email gagal', 'antri': 'mengirim…',
+                      'simulasi': 'simulasi (SMTP belum diatur)', 'tanpa_email': 'tidak ada email tujuan'} %}
+
+{% block content %}
+<div class="panel">
+  <div class="panel-head">
+    <div><h3 class="panel-title">Peringatan otomatis</h3>
+      <p class="panel-sub">Dikirim saat ada login gagal berulang, akun terkunci, IP diblokir, login dari perangkat baru, akses tidak sah, atau perubahan hak akses.</p></div>
+    <div class="spacer"></div>
+    {% if peringatan_baru %}
+    <form method="post" class="inline-form">
+      {{ form.hidden_tag() }}
+      <button class="btn btn-sm btn-ghost" type="submit"><svg class="ic ic-sm"><use href="#i-check"/></svg>Tandai semua dibaca</button>
+    </form>
+    {% endif %}
+  </div>
+
+  {% if daftar %}
+  <ul class="feed">
+    {% for p in daftar %}
+    <li>
+      <span class="tag {{ 't-kritis' if p.tingkat == 'kritis' else ('t-tinggi' if p.tingkat == 'tinggi' else 't-info') }}">{{ p.tingkat }}</span>
+      <div class="grow">
+        <div class="t">{% if not p.dibaca %}<span class="tag t-baru plain">baru</span> {% endif %}{{ p.judul }}</div>
+        <div class="s">{{ p.pesan }}</div>
+        <div class="s mono">{{ p.created_at|waktu_ms }} · {{ label_email.get(p.status_email, p.status_email) }}{% if p.email_tujuan %} → {{ p.email_tujuan }}{% endif %}</div>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<div class="empty">Belum ada peringatan.</div>{% endif %}
+</div>
+{% endblock %}

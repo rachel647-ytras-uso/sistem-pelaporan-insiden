@@ -1,49 +1,51 @@
 {% extends "base.html" %}
+{% set aktif = 'log' %}
 {% block title %}Log aktivitas{% endblock %}
-{% block lebar %}wide{% endblock %}
+{% block crumb %}Pengawasan / audit trail{% endblock %}
+
+{% set bahaya = ['login_gagal', '2fa_gagal', 'login_ditolak', 'akun_dikunci', 'akses_ditolak', 'sesi_ditolak', 'ganti_password_gagal', '2fa_setup_gagal'] %}
+{% set bagus = ['login_berhasil', '2fa_diaktifkan', 'ganti_password'] %}
 
 {% block content %}
-<div class="card">
-  <h1>Log aktivitas</h1>
-  <p class="subtitle">{{ logs|length }} catatan terbaru (maks. 200)</p>
+<div class="panel">
+  <div class="panel-head"><div><h3 class="panel-title">Audit trail</h3>
+    <p class="panel-sub">{{ logs|length }} catatan terbaru (maks. 300) · waktu presisi milidetik, zona {{ TZ_LABEL }}</p></div></div>
 
-  <form method="get" class="form-baris">
-    <select name="aksi">
+  <form method="get" class="filter-bar">
+    <select name="aksi" aria-label="Saring aksi">
       <option value="">Semua aksi</option>
-      {% for a in daftar_aksi %}
-        <option value="{{ a }}" {% if a == aksi %}selected{% endif %}>{{ a }}</option>
-      {% endfor %}
+      {% for a in daftar_aksi %}<option value="{{ a }}" {% if a == aksi %}selected{% endif %}>{{ a }}</option>{% endfor %}
     </select>
-    <button type="submit" class="btn btn-kecil">Saring</button>
+    <select name="username" aria-label="Saring pengguna">
+      <option value="">Semua pengguna</option>
+      {% for u in daftar_user %}<option value="{{ u }}" {% if u == username %}selected{% endif %}>{{ u }}</option>{% endfor %}
+    </select>
+    <button class="btn btn-sm" type="submit">Saring</button>
+    {% if aksi or username %}<a class="btn btn-sm btn-ghost" href="{{ url_for('superadmin.lihat_log') }}">Reset</a>{% endif %}
   </form>
 
   <div class="tabel-wrap">
     <table>
-      <thead>
-        <tr><th>Waktu</th><th>Username</th><th>Aksi</th><th>Detail</th><th>IP</th></tr>
-      </thead>
+      <thead><tr><th>Waktu</th><th>Pengguna</th><th>Aksi</th><th>Detail</th><th>IP</th><th>Perangkat</th></tr></thead>
       <tbody>
         {% for l in logs %}
         <tr>
-          <td>{{ l.created_at.strftime('%d/%m/%Y %H:%M:%S') }}</td>
-          <td>{{ l.username or '—' }}</td>
+          <td class="mono nowrap">{{ l.created_at|waktu_ms }}</td>
+          <td>{{ l.username or '—' }}{% if l.user_id %} <span class="num">#{{ l.user_id }}</span>{% endif %}</td>
           <td>
-            {% if l.aksi in ['login_gagal', 'login_ditolak', 'akun_dikunci', 'akses_ditolak'] %}
-              <span class="tag tingkat-kritis">{{ l.aksi }}</span>
-            {% elif l.aksi == 'login_berhasil' %}
-              <span class="tag status-selesai">{{ l.aksi }}</span>
-            {% else %}
-              <span class="tag">{{ l.aksi }}</span>
-            {% endif %}
+            {% if l.aksi in bahaya %}<span class="tag t-kritis">{{ l.aksi }}</span>
+            {% elif l.aksi in bagus %}<span class="tag t-ok">{{ l.aksi }}</span>
+            {% else %}<span class="tag plain">{{ l.aksi }}</span>{% endif %}
           </td>
           <td>{{ l.detail or '—' }}</td>
-          <td>{{ l.ip_address }}</td>
+          <td class="mono">{{ l.ip_address or '—' }}</td>
+          <td class="nowrap" title="{{ l.user_agent or '' }}">{{ l.user_agent|perangkat }}</td>
         </tr>
+        {% else %}
+        <tr><td colspan="6" class="empty">Tidak ada catatan.</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
-
-  <a class="btn btn-link btn-kedua" href="{{ url_for('dashboard') }}">Kembali</a>
 </div>
 {% endblock %}

@@ -1,28 +1,49 @@
+"""Darurat: ganti password, buka kunci, dan/atau reset 2FA lewat terminal."""
 import getpass
+
 from werkzeug.security import generate_password_hash
-from db import get_db
+
+from db import get_db, sekarang
+from keamanan import cek_kekuatan_password
 
 username = input("Username yang mau di-reset: ").strip()
-password = getpass.getpass("Password baru (tidak tampil saat diketik): ")
-ulang = getpass.getpass("Ulangi password baru: ")
+ganti_pw = input("Ganti password? (y/n): ").strip().lower() == "y"
+reset_2fa = input("Reset 2FA (misalnya HP hilang)? (y/n): ").strip().lower() == "y"
 
-if password != ulang:
-    print("Password tidak sama. Dibatalkan.")
-elif len(password) < 12:
-    print("Password minimal 12 karakter. Dibatalkan.")
-else:
-    conn = get_db()
-    try:
-        with conn.cursor() as cur:
-            jumlah = cur.execute(
-                "UPDATE users SET password_hash = %s, failed_attempts = 0, locked_until = NULL "
-                "WHERE username = %s",
-                (generate_password_hash(password), username),
+password = None
+if ganti_pw:
+    password = getpass.getpass("Password baru (tidak tampil saat diketik): ")
+    ulang = getpass.getpass("Ulangi password baru: ")
+    kurang = cek_kekuatan_password(password, username)
+    if password != ulang:
+        raise SystemExit("Password tidak sama. Dibatalkan.")
+    if kurang:
+        raise SystemExit("Password belum kuat, harus: " + ", ".join(kurang) + ". Dibatalkan.")
+
+conn = get_db()
+try:
+    with conn.cursor() as cur:
+        jumlah = cur.execute(
+            "UPDATE users SET failed_attempts = 0, locked_until = NULL, sesi_versi = sesi_versi + 1 "
+            "WHERE username = %s",
+            (username,),
+        )
+        if jumlah and password:
+            cur.execute(
+                "UPDATE users SET password_hash = %s, password_diubah = %s WHERE username = %s",
+                (generate_password_hash(password), sekarang(), username),
             )
-        conn.commit()
-        if jumlah:
-            print("Password berhasil diganti.")
-        else:
-            print("Username tidak ditemukan.")
-    finally:
-        conn.close()
+        if jumlah and reset_2fa:
+            cur.execute(
+                "UPDATE users SET totp_secret = NULL, totp_aktif = FALSE, totp_terakhir = NULL "
+                "WHERE username = %s",
+                (username,),
+            )
+    conn.commit()
+    print("Selesai: akun dibuka kuncinya." if jumlah else "Username tidak ditemukan.")
+    if jumlah and password:
+        print("Password sudah diganti.")
+    if jumlah and reset_2fa:
+        print("2FA sudah di-reset. Aktifkan ulang saat login berikutnya.")
+finally:
+    conn.close()

@@ -1,27 +1,133 @@
 {% extends "base.html" %}
+{% set aktif = 'dashboard' %}
 {% block title %}Dashboard{% endblock %}
+{% block crumb %}Pusat komando{% endblock %}
+
+{% set label_kategori = {'phishing': 'Phishing', 'malware': 'Malware', 'akses_ilegal': 'Akses ilegal',
+                         'kebocoran_data': 'Kebocoran data', 'lainnya': 'Lainnya'} %}
 
 {% block content %}
-<div class="card">
-  <h1>Halo, {{ session.username }}</h1>
-  <p class="subtitle">Kamu masuk sebagai <span class="badge">{{ session.role }}</span></p>
+<section class="hero">
+  <div class="eyebrow">Status operasi</div>
+  <h2>Selamat datang, {{ session.username }}</h2>
+  {% if session.role == 'user' %}
+    <p>Temukan email aneh, file terkunci, atau akun yang dipakai orang lain? Laporkan di sini, tim IT akan menindaklanjutinya.</p>
+  {% elif session.role == 'admin' %}
+    <p>Antrian laporan diurutkan dari tingkat bahaya tertinggi. Tangani yang kritis lebih dulu.</p>
+  {% else %}
+    <p>Pantau seluruh laporan, aktivitas mencurigakan, dan hak akses pengguna dari satu layar.</p>
+  {% endif %}
+  <div class="chips">
+    <span class="tag t-role">{{ session.role }}</span>
+    {% if session.totp_aktif %}<span class="tag t-ok">2FA aktif</span>
+    {% else %}<span class="tag t-warn">2FA belum aktif</span>{% endif %}
+  </div>
+  <div class="hero-word" aria-hidden="true">SECURE</div>
+</section>
 
-  <nav class="menu">
-    {% if session.role == 'user' %}
-      <a href="{{ url_for('laporan_baru') }}">Buat laporan insiden</a>
-      <a href="{{ url_for('laporan_saya') }}">Laporan saya</a>
-    {% endif %}
-
-    {% if session.role in ['admin', 'superadmin'] %}
-      <a href="{{ url_for('semua_laporan') }}">Semua laporan</a>
-    {% endif %}
-
-    {% if session.role == 'superadmin' %}
-      <a href="{{ url_for('kelola_akun') }}">Kelola akun</a>
-      <a href="{{ url_for('lihat_log') }}">Log aktivitas</a>
-    {% endif %}
-  </nav>
-
-  <a class="btn btn-link" href="{{ url_for('logout') }}">Keluar</a>
+{% set st = d.status %}
+<div class="grid grid-4">
+  {% if session.role == 'user' %}
+  <div class="panel stat violet"><div class="lbl"><svg class="ic ic-sm"><use href="#i-list"/></svg>Total laporan</div>
+    <div class="val">{{ (st.baru or 0) + (st.diproses or 0) + (st.selesai or 0) }}</div><div class="note">yang pernah kamu kirim</div></div>
+  {% else %}
+  <div class="panel stat neon"><div class="lbl"><svg class="ic ic-sm"><use href="#i-alert"/></svg>Kritis terbuka</div>
+    <div class="val">{{ d.kritis_terbuka }}</div><div class="note">belum selesai ditangani</div></div>
+  {% endif %}
+  <div class="panel stat violet"><div class="lbl">Baru</div><div class="val">{{ st.baru or 0 }}</div><div class="note">menunggu ditangani</div></div>
+  <div class="panel stat amber"><div class="lbl">Diproses</div><div class="val">{{ st.diproses or 0 }}</div><div class="note">sedang ditangani</div></div>
+  <div class="panel stat cyan"><div class="lbl">Selesai</div><div class="val">{{ st.selesai or 0 }}</div><div class="note">sudah tuntas</div></div>
 </div>
+
+{% if session.role == 'superadmin' %}
+<div class="grid grid-4 mt">
+  <div class="panel stat neon"><div class="lbl"><svg class="ic ic-sm"><use href="#i-lock"/></svg>Gagal login 24 jam</div>
+    <div class="val">{{ d.gagal_24j }}</div><div class="note">password / kode 2FA salah</div></div>
+  <div class="panel stat amber"><div class="lbl">Akun terkunci</div><div class="val">{{ d.akun_terkunci }}</div><div class="note">saat ini</div></div>
+  <div class="panel stat cyan"><div class="lbl">Akun dengan 2FA</div><div class="val">{{ d.akun_2fa }}/{{ d.akun_aktif }}</div><div class="note">dari akun aktif</div></div>
+  <div class="panel stat violet"><div class="lbl"><svg class="ic ic-sm"><use href="#i-bell"/></svg>Peringatan baru</div>
+    <div class="val">{{ peringatan_baru }}</div><div class="note"><a href="{{ url_for('superadmin.peringatan') }}">lihat semua</a></div></div>
+</div>
+{% endif %}
+
+<div class="grid grid-main mt">
+  <div class="panel">
+    <div class="panel-head">
+      <div><h3 class="panel-title">{{ 'Laporan terbaru' if session.role == 'user' else 'Antrian prioritas' }}</h3>
+        <p class="panel-sub">{{ '5 laporan terakhirmu' if session.role == 'user' else 'Belum selesai, diurutkan dari paling berbahaya' }}</p></div>
+      <div class="spacer"></div>
+      {% if session.role == 'user' %}
+        <a class="btn btn-sm" href="{{ url_for('laporan.laporan_baru') }}"><svg class="ic ic-sm"><use href="#i-plus"/></svg>Lapor</a>
+      {% else %}
+        <a class="btn btn-sm btn-ghost" href="{{ url_for('laporan.semua_laporan') }}">Semua<svg class="ic ic-sm"><use href="#i-arrow"/></svg></a>
+      {% endif %}
+    </div>
+    {% if d.terbaru %}
+    <ul class="feed">
+      {% for l in d.terbaru %}
+      <li>
+        <span class="num">#{{ l.id }}</span>
+        <div class="grow"><div class="t"><a href="{{ url_for('laporan.laporan_detail', laporan_id=l.id) }}">{{ l.judul }}</a></div>
+          <div class="s">{% if l.pelapor %}{{ l.pelapor }} · {% endif %}{{ l.created_at|waktu }}</div></div>
+        <span class="tag t-{{ l.tingkat }}">{{ l.tingkat }}</span>
+        <span class="tag t-{{ l.status }}">{{ l.status }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<div class="empty">Belum ada laporan.</div>{% endif %}
+  </div>
+
+  {% if session.role == 'superadmin' %}
+  <div class="panel">
+    <div class="panel-head"><div><h3 class="panel-title">Aktivitas mencurigakan</h3>
+      <p class="panel-sub">Kejadian keamanan terbaru</p></div><div class="spacer"></div>
+      <a class="btn btn-sm btn-ghost" href="{{ url_for('superadmin.lihat_log') }}">Log<svg class="ic ic-sm"><use href="#i-arrow"/></svg></a></div>
+    {% if d.ancaman %}
+    <ul class="feed">
+      {% for a in d.ancaman %}
+      <li><span class="tag t-kritis plain">{{ a.aksi|replace('_', ' ') }}</span>
+        <div class="grow"><div class="t">{{ a.username or 'tidak dikenal' }}</div>
+          <div class="s mono">{{ a.ip_address }} · {{ a.created_at|waktu_ms }}</div></div></li>
+      {% endfor %}
+    </ul>
+    {% else %}<div class="empty">Belum ada aktivitas mencurigakan.</div>{% endif %}
+  </div>
+  {% elif session.role == 'admin' %}
+  <div class="panel">
+    <div class="panel-head"><div><h3 class="panel-title">Sebaran kategori</h3><p class="panel-sub">Jumlah laporan per jenis insiden</p></div></div>
+    {% set maks = (d.kategori.values()|list + [1])|max %}
+    <div class="bars">
+      {% for kode, nama in label_kategori.items() %}
+      {% set n = d.kategori.get(kode, 0) %}
+      <div class="bar-row"><div class="top"><span>{{ nama }}</span><span>{{ n }}</span></div>
+        <div class="bar-track"><div class="bar-fill" data-w="{{ (n / maks * 100)|round|int }}"></div></div></div>
+      {% endfor %}
+    </div>
+  </div>
+  {% else %}
+  <div class="panel">
+    <div class="panel-head"><div><h3 class="panel-title">Kenali insidennya</h3><p class="panel-sub">Contoh yang perlu dilaporkan</p></div></div>
+    <ul class="feed">
+      <li><span class="tag t-kritis plain">Phishing</span><div class="grow s">Email/WA palsu minta password atau OTP</div></li>
+      <li><span class="tag t-tinggi plain">Malware</span><div class="grow s">Virus, file tiba-tiba terkunci</div></li>
+      <li><span class="tag t-diproses plain">Akses ilegal</span><div class="grow s">Akun dipakai orang lain</div></li>
+      <li><span class="tag t-baru plain">Kebocoran</span><div class="grow s">Data internal tersebar ke luar</div></li>
+    </ul>
+  </div>
+  {% endif %}
+</div>
+
+{% if session.role == 'superadmin' %}
+<div class="panel mt">
+  <div class="panel-head"><div><h3 class="panel-title">Sebaran kategori insiden</h3><p class="panel-sub">Jumlah laporan per jenis</p></div></div>
+  {% set maks = (d.kategori.values()|list + [1])|max %}
+  <div class="bars">
+    {% for kode, nama in label_kategori.items() %}
+    {% set n = d.kategori.get(kode, 0) %}
+    <div class="bar-row"><div class="top"><span>{{ nama }}</span><span>{{ n }}</span></div>
+      <div class="bar-track"><div class="bar-fill" data-w="{{ (n / maks * 100)|round|int }}"></div></div></div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
 {% endblock %}

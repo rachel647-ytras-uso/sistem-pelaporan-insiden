@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ judul }}{% endblock %}
+{% block crumb %}Kesalahan {{ kode }}{% endblock %}
+
+{% macro isi() %}
+<div class="error-wrap">
+  <div>
+    <div class="error-code">{{ kode }}</div>
+    <h2>{{ judul }}</h2>
+    <p>{{ pesan }}</p>
+    <div class="actions">
+      <a class="btn" href="{{ url_for('beranda') }}"><svg class="ic ic-sm"><use href="#i-home"/></svg>Kembali ke beranda</a>
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+{% block content %}{{ isi() }}{% endblock %}
+{% block bare %}<main class="content">{{ isi() }}</main>{% endblock %}

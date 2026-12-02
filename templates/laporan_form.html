@@ -1,11 +1,15 @@
 {% extends "base.html" %}
+{% set aktif = 'baru' %}
 {% block title %}Buat laporan{% endblock %}
-{% block lebar %}wide{% endblock %}
+{% block crumb %}Laporan / baru{% endblock %}
 
 {% block content %}
-<div class="card">
-  <h1>Buat laporan insiden</h1>
-  <p class="subtitle">Ceritakan kejadian mencurigakan yang kamu temukan.</p>
+<div class="panel">
+  <div class="panel-head"><div>
+    <div class="eyebrow">Formulir insiden</div>
+    <h3 class="panel-title">Ceritakan kejadian yang mencurigakan</h3>
+    <p class="panel-sub">Isi laporan disimpan terenkripsi di database. Hanya kamu dan tim keamanan yang bisa membacanya.</p>
+  </div></div>
 
   {% if form.errors %}
     <div class="flash flash-danger">Periksa lagi isiannya: semua kolom wajib diisi dan tidak boleh terlalu panjang.</div>
@@ -13,13 +17,18 @@
 
   <form method="post" novalidate>
     {{ form.hidden_tag() }}
-    {{ form.judul.label }} {{ form.judul() }}
-    {{ form.kategori.label }} {{ form.kategori() }}
-    {{ form.tingkat.label }} {{ form.tingkat() }}
-    {{ form.deskripsi.label }} {{ form.deskripsi(rows=6) }}
-    {{ form.submit(class="btn") }}
+    <div class="form-grid">
+      <div class="full">{{ form.judul.label }} {{ form.judul(maxlength=150, placeholder="Contoh: Email mengaku dari bank meminta OTP") }}</div>
+      <div>{{ form.kategori.label }} {{ form.kategori() }}</div>
+      <div>{{ form.tingkat.label }} {{ form.tingkat() }}</div>
+      <div class="full">{{ form.deskripsi.label }}
+        {{ form.deskripsi(rows=7, maxlength=5000, placeholder="Apa yang terjadi, kapan, di perangkat mana, dan apa yang sudah kamu lakukan?") }}
+        <div class="hint">Maksimal 5.000 karakter. Jangan menuliskan password di sini.</div></div>
+    </div>
+    <div class="actions">
+      <button class="btn" type="submit"><svg class="ic ic-sm"><use href="#i-arrow"/></svg>Kirim laporan</button>
+      <a class="btn btn-ghost" href="{{ url_for('laporan.dashboard') }}">Batal</a>
+    </div>
   </form>
-
-  <a class="btn btn-link btn-kedua" href="{{ url_for('dashboard') }}">Kembali</a>
 </div>
 {% endblock %}
