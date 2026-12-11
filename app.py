@@ -22,6 +22,24 @@ if not SECRET_KEY or len(SECRET_KEY) < 32:
 PAKAI_HTTPS = os.getenv("USE_HTTPS", "1") == "1"
 
 app = Flask(__name__)
+
+import ipaddress
+class IPAsliCloudflare:
+    """Ambil IP pengunjung asli dari header Cloudflare.
+    Hanya dipercaya kalau permintaan datang dari tunnel lokal (127.0.0.1)."""
+    def __init__(self, aplikasi):
+        self.aplikasi = aplikasi
+
+    def __call__(self, environ, start_response):
+        ip_cf = environ.get("HTTP_CF_CONNECTING_IP", "").strip()
+        if ip_cf and environ.get("REMOTE_ADDR") in ("127.0.0.1", "::1"):
+            try:
+                environ["REMOTE_ADDR"] = str(ipaddress.ip_address(ip_cf))
+            except ValueError:
+                pass
+        return self.aplikasi(environ, start_response)
+    
+app.wsgi_app = IPAsliCloudflare(app.wsgi_app)
 app.config.update(
     SECRET_KEY=SECRET_KEY,
     SESSION_COOKIE_NAME="sentinel_sesi",
