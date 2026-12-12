@@ -268,7 +268,11 @@ def login_2fa():
 def logout():
     # Hanya lewat POST + token CSRF, supaya tidak bisa dipicu dari link website lain
     if "user_id" in session:
-        catat_log("logout", None, session["user_id"], session["username"])
+        uid = session["user_id"]
+        # Naikkan versi sesi: cookie lama (termasuk yang dicuri) langsung tidak berlaku
+        with transaksi() as cur:
+            cur.execute("UPDATE users SET sesi_versi = sesi_versi + 1 WHERE id = %s", (uid,))
+        catat_log("logout", "semua sesi akun ini diakhiri", uid, session["username"])
     session.clear()
     flash("Kamu sudah keluar.", "info")
     return redirect(url_for("auth.login"))
