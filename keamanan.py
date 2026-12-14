@@ -4,6 +4,9 @@ import re
 import smtplib
 import ssl
 import threading
+import json
+import urllib.parse
+import urllib.request
 from datetime import timedelta
 from email.message import EmailMessage
 
@@ -249,3 +252,35 @@ def ringkas_perangkat(ua):
             os_ = nama
             break
     return f"{browser} · {os_}"
+
+
+# ---------------------------------------------------------------------------
+# Captcha (Google reCAPTCHA v2 "Saya bukan robot")
+# ---------------------------------------------------------------------------
+RECAPTCHA_SITE_KEY = os.getenv("RECAPTCHA_SITE_KEY", "")
+RECAPTCHA_SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY", "")
+CAPTCHA_AKTIF = bool(RECAPTCHA_SITE_KEY and RECAPTCHA_SECRET_KEY)
+
+
+def perlu_captcha(ip):
+    """Captcha wajib untuk pengunjung dari internet.
+    Akses langsung dari laptop server sendiri (127.0.0.1) tidak perlu captcha."""
+    return CAPTCHA_AKTIF and ip not in ("127.0.0.1", "::1")
+
+
+def verifikasi_captcha(token, ip):
+    """Tanya ke Google: apakah kotak 'Saya bukan robot' benar-benar dicentang manusia?"""
+    if not token or len(token) > 4000:
+        return False
+    data = urllib.parse.urlencode({
+        "secret": RECAPTCHA_SECRET_KEY,
+        "response": token,
+        "remoteip": ip or "",
+    }).encode()
+    try:
+        with urllib.request.urlopen("https://www.google.com/recaptcha/api/siteverify",
+                                    data=data, timeout=5) as resp:
+            hasil = json.loads(resp.read().decode())
+    except Exception:
+        return False  # Google tidak bisa dihubungi -> tolak (lebih aman daripada meloloskan)
+    return hasil.get("success") is True

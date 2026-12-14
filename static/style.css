@@ -494,3 +494,8 @@ dl.kv.mt { margin-top: 14px; }
   .user-chip .rl { display: none; }
 }
 .error-wrap .actions { justify-content: center; margin-top: 26px; }
+/* Captcha "Saya bukan robot" */
+.captcha-wrap { display: flex; justify-content: center; min-height: 78px; margin: 6px 0 18px; }
+@media (max-width: 380px) {
+  .captcha-wrap .g-recaptcha { transform: scale(.86); transform-origin: center; }
+}

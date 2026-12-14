@@ -47,6 +47,12 @@
             <svg class="ic ic-sm"><use href="#i-eye"/></svg>
           </button>
         </div>
+        {% if kunci_captcha %}
+        <div class="captcha-wrap">
+          <div class="g-recaptcha" data-sitekey="{{ kunci_captcha }}" data-theme="dark"></div>
+        </div>
+        <script src="https://www.google.com/recaptcha/api.js?hl=id" async defer></script>
+        {% endif %}
         <button class="btn btn-block" type="submit">
           <svg class="ic ic-sm"><use href="#i-lock"/></svg>Masuk
         </button>

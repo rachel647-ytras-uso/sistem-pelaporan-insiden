@@ -79,10 +79,16 @@ CSP = (
     "frame-ancestors 'none'"
 )
 
+# Halaman login boleh memuat captcha Google (hanya halaman ini saja)
+CSP_LOGIN = CSP.replace(
+    "script-src 'self'; ",
+    "script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; "
+) + "; frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/"
+
 
 @app.after_request
 def header_keamanan(resp):
-    resp.headers["Content-Security-Policy"] = CSP                  # batasi sumber script (anti XSS)
+    resp.headers["Content-Security-Policy"] = CSP_LOGIN if request.endpoint == "auth.login" else CSP                  # batasi sumber script (anti XSS)
     resp.headers["X-Frame-Options"] = "DENY"                       # anti clickjacking
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "same-origin"     # Referer hanya untuk situs sendiri (dibutuhkan cek CSRF di HTTPS)
