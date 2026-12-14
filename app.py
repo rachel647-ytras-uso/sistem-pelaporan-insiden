@@ -12,7 +12,7 @@ from flask_wtf.csrf import CSRFProtect, CSRFError
 
 load_dotenv()
 
-from db import get_db, TZ_LABEL                       # noqa: E402
+from db import get_db, TZ_LABEL, catat_log            # noqa: E402
 from keamanan import ringkas_perangkat, NAMA_SISTEM   # noqa: E402
 
 SECRET_KEY = os.getenv("SECRET_KEY")
@@ -79,16 +79,10 @@ CSP = (
     "frame-ancestors 'none'"
 )
 
-# Halaman login boleh memuat captcha Google (hanya halaman ini saja)
-CSP_LOGIN = CSP.replace(
-    "script-src 'self'; ",
-    "script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; "
-) + "; frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/"
-
 
 @app.after_request
 def header_keamanan(resp):
-    resp.headers["Content-Security-Policy"] = CSP_LOGIN if request.endpoint == "auth.login" else CSP                  # batasi sumber script (anti XSS)
+    resp.headers["Content-Security-Policy"] = CSP                  # batasi sumber script (anti XSS)
     resp.headers["X-Frame-Options"] = "DENY"                       # anti clickjacking
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "same-origin"     # Referer hanya untuk situs sendiri (dibutuhkan cek CSRF di HTTPS)
@@ -101,6 +95,9 @@ def header_keamanan(resp):
         # Halaman tidak disimpan di cache: setelah logout, tombol Back tidak menampilkan data
         resp.headers["Cache-Control"] = "no-store, max-age=0"
         resp.headers["Pragma"] = "no-cache"
+    if 300 <= resp.status_code < 400:
+        # Halaman pengalihan cukup header Location saja, tanpa isi HTML (temuan ZAP "Big Redirect")
+        resp.set_data(b"")
     return resp
 
 
@@ -153,6 +150,12 @@ def _halaman_error(kode, judul, pesan):
 
 @app.errorhandler(CSRFError)
 def e_csrf(e):
+    # Catat di log: formulir tanpa token sah = tanda pemalsuan permintaan / alat serang otomatis
+    try:
+        catat_log("csrf_ditolak", f"{request.method} {request.path} - {e.description}"[:255],
+                  session.get("user_id"), session.get("username"))
+    except Exception:
+        pass
     return _halaman_error(400, "Formulir kedaluwarsa",
                           "Token keamanan formulir tidak valid atau sudah kedaluwarsa. "
                           "Muat ulang halaman lalu coba lagi.")

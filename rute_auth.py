@@ -8,14 +8,13 @@ from datetime import timedelta
 import pyotp
 import qrcode
 import qrcode.image.svg
-from flask import Blueprint, render_template, redirect, url_for, flash, session, request
+from flask import Blueprint, render_template, redirect, url_for, flash, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from auth import login_required, sidik_browser
 from db import transaksi, catat_log, sekarang, info_klien
 from form import LoginForm, KodeForm, GantiPasswordForm
 from keamanan import (
-    RECAPTCHA_SITE_KEY, perlu_captcha, verifikasi_captcha,
     HASH_PALSU, BATAS_GAGAL_IP, NAMA_SISTEM, enkripsi, dekripsi, ip_diblokir,
     jumlah_gagal_ip, jumlah_gagal_global, kirim_peringatan, sudah_ada_peringatan,
     cek_kekuatan_password, ringkas_perangkat,
@@ -170,13 +169,6 @@ def login():
                   "danger")
             return redirect(url_for("auth.login"))
 
-        # 0b. Captcha: pastikan yang mencoba login manusia, bukan bot
-        if perlu_captcha(ip) and not verifikasi_captcha(
-                request.form.get("g-recaptcha-response", ""), ip):
-            catat_log("captcha_gagal", "verifikasi captcha gagal", username=username)
-            flash('Centang dulu kotak "Saya bukan robot".', "danger")
-            return redirect(url_for("auth.login"))
-
         # 1. Cari akun (parameterized query = anti SQL Injection)
         with transaksi() as cur:
             cur.execute("SELECT * FROM users WHERE username = %s", (username,))
@@ -221,9 +213,7 @@ def login():
         # 7. Tanpa 2FA -> selesai
         return _selesai_login(user, pakai_2fa=False)
 
-    ip, _ = info_klien()
-    kunci_captcha = RECAPTCHA_SITE_KEY if perlu_captcha(ip) else None
-    return render_template("login.html", form=form, kunci_captcha=kunci_captcha)
+    return render_template("login.html", form=form)
 
 
 @bp.route("/login/2fa", methods=["GET", "POST"])
