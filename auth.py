@@ -12,6 +12,21 @@ BATAS_SESI_MUTLAK = 8 * 60 * 60     # sesi paling lama 8 jam, walaupun aktif ter
 ROLE_WAJIB_2FA = ("admin", "superadmin")
 HALAMAN_BOLEH_TANPA_2FA = ("auth.atur_2fa", "auth.logout")
 
+# Halaman login dipisah per role: setiap role punya pintunya sendiri
+PINTU_LOGIN = {
+    "user":       {"endpoint": "auth.login",            "judul": "Masuk sebagai User",
+                   "sub": "Untuk pelapor insiden. Gunakan akun yang diberikan super admin."},
+    "admin":      {"endpoint": "auth.login_admin",      "judul": "Masuk sebagai Admin",
+                   "sub": "Khusus tim IT yang menangani laporan."},
+    "superadmin": {"endpoint": "auth.login_superadmin", "judul": "Masuk sebagai Super Admin",
+                   "sub": "Khusus pengelola akun dan keamanan sistem."},
+}
+
+
+def url_login(role=None):
+    """Alamat halaman login yang sesuai role (default: login user)."""
+    return url_for(PINTU_LOGIN.get(role, PINTU_LOGIN["user"])["endpoint"])
+
 
 def sidik_browser():
     """Sidik jari sederhana browser (hash User-Agent) untuk mengikat sesi."""
@@ -20,9 +35,10 @@ def sidik_browser():
 
 
 def _usir(pesan):
+    tujuan = url_login(session.get("role"))
     session.clear()
     flash(pesan, "info")
-    return redirect(url_for("auth.login"))
+    return redirect(tujuan)
 
 
 def login_required(f):

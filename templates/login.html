@@ -8,7 +8,7 @@
     <div class="big" aria-hidden="true">{{ NAMA_SISTEM }}</div>
     {{ emblem.besar() }}
 
-    <a class="brand" href="{{ url_for('auth.login') }}">
+    <a class="brand" href="{{ url_for(pintu.endpoint) }}">
       {{ emblem.kecil() }}
       <span><span class="brand-name">{{ NAMA_SISTEM }}</span><br><span class="brand-sub">Incident Center</span></span>
     </a>
@@ -31,8 +31,8 @@
   <section class="auth-side">
     <div class="auth-card panel">
       <div class="eyebrow">Akses terbatas</div>
-      <h2>Masuk ke sistem</h2>
-      <p class="panel-sub">Gunakan akun yang diberikan oleh super admin.</p>
+      <h2>{{ pintu.judul }}</h2>
+      <p class="panel-sub">{{ pintu.sub }}</p>
 
       {{ flash_html }}
 
